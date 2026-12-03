@@ -311,3 +311,21 @@ export const sharedFx = (fx?: Fx): Fx | undefined => {
   return Object.keys(o).length ? o : undefined;
 };
 export { outLen };
+
+/**
+ * Empty stretches of the output: ranges before the last item where nothing plays on any of the given tracks
+ * (video or audio). Closing only these keeps every track in sync. Ranges shorter than `min` are ignored.
+ */
+export function findGaps(l: Lists, tracks: Tracks, min = 1 / 60): [number, number][] {
+  const spans = [
+    ...l.overlays.filter((x) => tracks.v.has(trackOf(x))),
+    ...l.audios.filter((x) => tracks.a.has(trackOf(x))),
+  ].map((x) => [x.at, x.at + L(x)] as const).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
+  const gaps: [number, number][] = [];
+  let end = 0;
+  for (const [a, b] of spans) {
+    if (a - end >= min) gaps.push([end, a]);
+    end = Math.max(end, b);
+  }
+  return gaps;
+}

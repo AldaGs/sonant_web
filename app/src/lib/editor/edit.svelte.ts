@@ -4,7 +4,7 @@ import { resolveStyle, type Style } from '../render';
 import { localFonts, uploadFont } from '../fonts';
 import { type Fx } from '../cuts';
 import { type Asset, type AudioItem } from '../project';
-import { cutSource, restoreSource, cutRanges as cutOut, tracksOf, rippleInsert, srcLen, lenFor, fileAt, outToSrc, type Lists, type Tracks } from '../model';
+import { cutSource, restoreSource, cutRanges as cutOut, findGaps, tracksOf, rippleInsert, srcLen, lenFor, fileAt, outToSrc, type Lists, type Tracks } from '../model';
 import { trackOf } from '../tracks';
 import * as store from '../store';
 import { t } from '../i18n.svelte';
@@ -104,10 +104,20 @@ export function createEdit(ed: Ed) {
     return true;
   };
   // Ripple-cut an output range from every unlocked track (the I/O marks).
+  const unlocked = (k: 'v' | 'a') => new Set(Array.from({ length: Math.max(ed.tracks[k].length, ...(k === 'v' ? ed.overlays : ed.audios).map((x) => trackOf(x) + 1)) }, (_, i) => i).filter((i) => !ed.tracks[k][i]?.locked));
   function cutOutRange(a: number, b: number) {
-    const all = (k: 'v' | 'a') => new Set(Array.from({ length: Math.max(ed.tracks[k].length, ...(k === 'v' ? ed.overlays : ed.audios).map((x) => trackOf(x) + 1)) }, (_, i) => i).filter((i) => !ed.tracks[k][i]?.locked));
     commit();
-    assign(cutOut(lists(), [{ o0: a, o1: b, tracks: { v: all('v'), a: all('a') } }]));
+    assign(cutOut(lists(), [{ o0: a, o1: b, tracks: { v: unlocked('v'), a: unlocked('a') } }]));
+  }
+  // Remove every empty stretch of the timeline (where no unlocked track plays anything) and close it up.
+  // Returns how many gaps were closed.
+  function closeGaps() {
+    const tracks = { v: unlocked('v'), a: unlocked('a') };
+    const gaps = findGaps(lists(), tracks);
+    if (!gaps.length) return 0;
+    commit();
+    assign(cutOut(lists(), gaps.map(([o0, o1]) => ({ o0, o1, tracks }))));
+    return gaps.length;
   }
 
   // ---- Effects of the selected media item ----
@@ -242,6 +252,6 @@ export function createEdit(ed: Ed) {
   }
 
   return { selectCap, clearCapFields, updateCapStyle, applyAllCapStyle, resetCapStyle, snap, restore, commit, undo, redo, announce, setCaps,
-    cutRanges, keepRanges, cutOutRange, setFx, fxDone, freezeHere, addAudio, addToTimeline, removeAsset, update, download,
+    cutRanges, keepRanges, cutOutRange, closeGaps, setFx, fxDone, freezeHere, addAudio, addToTimeline, removeAsset, update, download,
     addLocalFonts, addUploadedFont, addLine, deleteSelected, removeAudioItem, setAudio, dropOnTimeline };
 }

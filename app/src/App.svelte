@@ -564,7 +564,7 @@
     get wordCache() { return wordCache; }, set wordCache(v) { wordCache = v; },
     get zooms() { return zooms; },
   };
-  const { selectCap, clearCapFields, updateCapStyle, applyAllCapStyle, resetCapStyle, commit, undo, redo, announce, setCaps, cutRanges, keepRanges, cutOutRange, setFx, fxDone, freezeHere, addAudio, addToTimeline, removeAsset, update, download, addLocalFonts, addUploadedFont, addLine, deleteSelected, removeAudioItem, setAudio, dropOnTimeline } = createEdit(ed);
+  const { selectCap, clearCapFields, updateCapStyle, applyAllCapStyle, resetCapStyle, commit, undo, redo, announce, setCaps, cutRanges, keepRanges, cutOutRange, closeGaps, setFx, fxDone, freezeHere, addAudio, addToTimeline, removeAsset, update, download, addLocalFonts, addUploadedFont, addLine, deleteSelected, removeAudioItem, setAudio, dropOnTimeline } = createEdit(ed);
   const { previewUrl, buildProxy, dropProxy, register, openHistory, restoreVersion, ago, saveToFile, importMedia, addVoiceover } = createMedia(ed);
   const { aimZooms, stabilize, reverseStrip, renderItem, setVoiceFx, detectSpeakers, findClips, setHlLen, makeAllShorts, previewClip, makeShort, run, cutAudioSilences, autoReframe, autoReframeAll, colorToAll, translateAll, detectBeatsFor, cutOnBeats } = createJobs(ed);
   const { addOverlay, addText, addTitle, setMotion, applyTemplate, saveTemplate, deleteTemplate, setOverlay, setTf, layerT, toggleKey, jumpKey, punchIn, clearKeys, doneEditing, closeLayer, removeOverlay, restack, retrack, dropAsset, splitAll, detachSound, unlinkSound, toolEdit, toolDone, razor, rippleDeleteSel, setTrack, addTrack, dropTrack, splitItems } = createLayers(ed);
@@ -791,6 +791,7 @@
         <button class="sm" onclick={() => freezeHere(1)} disabled={!overlays.some((o) => o.kind === 'video')} title={t('freezeTip')}><Icon name="ac_unit" /> {t('freeze')}</button>
         <button class="sm" onclick={cutHere} disabled={!hasMedia} title={t('splitTip')}><Icon name="content_cut" /> {t('splitAt')}</button>
         <button class="sm" onclick={cutAll} title={t('splitAllTip')}><Icon name="content_cut" /> {t('splitAll')}</button>
+        <button class="sm" onclick={() => { const n = closeGaps(); announce(n ? t('gapsClosed', { n }) : t('noGaps')); }} disabled={!hasMedia} title={t('closeGapsTip')}><Icon name="align_horizontal_left" /> {t('closeGaps')}</button>
         <span class="tools" role="radiogroup" aria-label={t('tlTools')}>
           {#each TOOLS as k}
             <button class="sm icon" class:on={tool === k} role="radio" aria-checked={tool === k} onclick={() => (tool = k)}
