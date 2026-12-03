@@ -1,3 +1,4 @@
+import { isIOS } from './platform.ts';
 // Device performance settings, shared by every project on this browser (localStorage).
 // accel: 'auto' uses the GPU where the browser offers it, 'gpu' prefers it, 'cpu' never uses it
 // (for weak or buggy graphics drivers, or to keep a laptop cool).
@@ -54,11 +55,14 @@ let soft: boolean | null = null;
 const softwareGpu = () => (soft ??= typeof document !== 'undefined' && isSoftware(gpuName()));
 // Use the GPU? 'gpu' always (where the API exists), 'cpu' never, 'auto' unless the GPU is software-only.
 const useGpu = () => perf.accel === 'gpu' || (perf.accel === 'auto' && !softwareGpu());
+// iPhone/iPad on Auto: Safari's GPU paths for these models are unreliable (MediaPipe's GPU delegate gives wrong
+// masks, and Whisper on WebGPU needs fp32 weights that can push the tab past iOS's memory limit and reload it).
+const autoCpuOnIOS = () => perf.accel === 'gpu' || (useGpu() && !isIOS());
 
 // Decisions per feature.
 export const gpuFor = {
-  whisper: () => useGpu() && hasWebGPU(), // WebGPU; WASM otherwise
-  segmenter: () => useGpu(), // MediaPipe GPU delegate (falls back to CPU by itself)
+  whisper: () => autoCpuOnIOS() && hasWebGPU(), // WebGPU; WASM otherwise
+  segmenter: () => autoCpuOnIOS(), // MediaPipe GPU delegate (falls back to CPU by itself)
   key: () => useGpu() && hasWebGL2(), // chroma key shader; CPU otherwise
 };
 // Chroma key working size: the setting, or on Auto a cap that keeps the CPU path smooth.

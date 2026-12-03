@@ -34,6 +34,13 @@ export async function transcribe(
       else if (data.type === 'done') resolve(data.words);
       else reject(new Error(data.message));
     };
+    // The worker can die without a message (e.g. iOS kills it for using too much memory): don't wait forever.
+    worker!.onerror = (e) => {
+      e.preventDefault?.();
+      worker?.terminate();
+      worker = null;
+      reject(new Error('err.transcribe'));
+    };
     worker!.postMessage({ audio, language, gpu: gpuFor.whisper() } satisfies In, [audio.buffer]);
   });
 }

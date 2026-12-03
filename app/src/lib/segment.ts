@@ -125,14 +125,47 @@ export function drawFrame(
   if (src && ready && fx?.behind && hasCaption) paintSubject(ctx, src, place);
 }
 
+let bgSmall: OffscreenCanvas | null = null;
+// Does ctx.filter actually blur? Safari accepts the property but draws unfiltered, so test it on one pixel.
+let filterOk: boolean | null = null;
+export function canvasFilter(): boolean {
+  if (filterOk === null) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = c.height = 9;
+      const x = c.getContext('2d', { willReadFrequently: true })!;
+      x.filter = 'blur(2px)';
+      x.fillStyle = '#fff';
+      x.fillRect(4, 4, 1, 1);
+      filterOk = x.getImageData(2, 4, 1, 1).data[3] > 0; // blurred: the white dot spreads to its neighbours
+    } catch { filterOk = false; }
+  }
+  return filterOk;
+}
+
 // The replacement background of a strip: colour, cover-fit image, blurred copy of the frame, or black.
 function paintBg(ctx: CanvasRenderingContext2D, fx: Fx, src: CanvasImageSource, place: number[], bgImg?: { src: CanvasImageSource; w: number; h: number } | null) {
   const W = ctx.canvas.width, H = ctx.canvas.height, [dx, dy, dw, dh] = place;
   if (fx.bg === 'color') ((ctx.fillStyle = fx.bgColor ?? '#00b140'), ctx.fillRect(0, 0, W, H));
   else if (fx.bg === 'blur') {
-    ctx.filter = `blur(${Math.round(Math.max(W, H) / 50)}px)`;
-    ctx.drawImage(src, dx - dw * 0.05, dy - dh * 0.05, dw * 1.1, dh * 1.1); // oversize so the blur has no dark rim
-    ctx.filter = 'none';
+    // oversize so the blur has no dark rim
+    if (canvasFilter()) {
+      ctx.filter = `blur(${Math.round(Math.max(W, H) / 50)}px)`;
+      ctx.drawImage(src, dx - dw * 0.05, dy - dh * 0.05, dw * 1.1, dh * 1.1);
+      ctx.filter = 'none';
+    } else {
+      // Safari (iOS) ignores ctx.filter: blur by drawing a tiny copy and letting the upscale smooth it.
+      bgSmall ??= new OffscreenCanvas(1, 1);
+      const k = 24 / Math.max(dw, dh), w = Math.max(1, Math.round(dw * k)), h = Math.max(1, Math.round(dh * k));
+      if (bgSmall.width !== w || bgSmall.height !== h) ((bgSmall.width = w), (bgSmall.height = h));
+      const b = bgSmall.getContext('2d')!;
+      b.imageSmoothingQuality = 'high';
+      b.drawImage(src, 0, 0, w, h);
+      const q = ctx.imageSmoothingQuality, on = ctx.imageSmoothingEnabled;
+      ((ctx.imageSmoothingEnabled = true), (ctx.imageSmoothingQuality = 'high'));
+      ctx.drawImage(bgSmall, dx - dw * 0.05, dy - dh * 0.05, dw * 1.1, dh * 1.1);
+      ((ctx.imageSmoothingEnabled = on), (ctx.imageSmoothingQuality = q));
+    }
   } else {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);

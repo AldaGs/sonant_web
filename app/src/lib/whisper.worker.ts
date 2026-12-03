@@ -23,7 +23,11 @@ let asr: Promise<AutomaticSpeechRecognitionPipeline> | null = null;
 const apple = /Mac|iPhone|iPad/.test(navigator.userAgent);
 let asrGpu: boolean | null = null;
 function load(gpu: boolean) {
-  if (asrGpu !== gpu) ((asr = null), (asrGpu = gpu)); // the setting changed: load the model for the other device
+  if (asrGpu !== gpu) {
+    // The setting changed: free the old model first, so phones (iOS) never hold two copies in memory.
+    asr?.then((m) => m.dispose()).catch(() => {});
+    ((asr = null), (asrGpu = gpu));
+  }
   return (asr ??= pipeline('automatic-speech-recognition', MODEL, {
     device: gpu ? 'webgpu' : 'wasm',
     dtype: gpu ? { encoder_model: 'fp32', decoder_model_merged: apple ? 'fp32' : 'q4' } : 'q8',
