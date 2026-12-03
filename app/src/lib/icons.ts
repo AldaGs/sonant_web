@@ -14,6 +14,7 @@ import arrow_downward from '@material-symbols/svg-400/rounded/arrow_downward.svg
 import play_arrow from '@material-symbols/svg-400/rounded/play_arrow.svg?raw';
 import pause from '@material-symbols/svg-400/rounded/pause.svg?raw';
 import content_cut from '@material-symbols/svg-400/rounded/content_cut.svg?raw';
+import align_horizontal_left from '@material-symbols/svg-400/rounded/align_horizontal_left.svg?raw';
 import merge from '@material-symbols/svg-400/rounded/merge.svg?raw';
 import replay_5 from '@material-symbols/svg-400/rounded/replay_5.svg?raw';
 import forward_5 from '@material-symbols/svg-400/rounded/forward_5.svg?raw';
@@ -120,6 +121,7 @@ export const ICONS = {
   play_arrow: m(play_arrow),
   pause: m(pause),
   content_cut: m(content_cut),
+  align_horizontal_left: m(align_horizontal_left),
   merge: m(merge),
   replay_5: m(replay_5),
   forward_5: m(forward_5),

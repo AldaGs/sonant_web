@@ -1,7 +1,7 @@
 // Run: node src/lib/model.test.ts
 import assert from 'node:assert/strict';
 import { assignBases, assetAtSrc, fileAt, outAtFile, splitMedia, piecesOf, srcToOut, outToSrc, captionsOut, keptCaps, isCutW, rippleCut,
-  cutSource, restoreSource, timelineEnd, srcLen, srcRangeOut } from './model.ts';
+  cutSource, restoreSource, timelineEnd, srcLen, srcRangeOut, findGaps } from './model.ts';
 import { migrateDoc } from './migrate.ts';
 import type { Overlay } from './overlay.ts';
 import type { AudioItem, Asset } from './project.ts';
@@ -119,3 +119,12 @@ assert.deepEqual(captionsOut(m.captions!, mp)[0].words.map((x) => [x.text, x.sta
 assert.equal(migrateDoc(m).overlays, m.overlays); // already current
 
 console.log('model ok');
+
+{ // findGaps: empty stretches across all given tracks, including before the first item
+  const tr = { v: new Set([0, 1]), a: new Set([0]) };
+  const l = { overlays: [{ id: 'a', at: 1, len: 2 }, { id: 'b', at: 5, len: 1, track: 1 }] as never[], audios: [{ id: 'c', assetId: 'x', at: 2.5, len: 1, volume: 1 }] };
+  assert.deepEqual(findGaps(l, tr), [[0, 1], [3.5, 5]]);
+  const l2 = { overlays: [{ id: 'a', at: 0, len: 2 }, { id: 'b', at: 2.001, len: 1 }, { id: 'c', at: 2.5, len: 9, track: 3 }] as never[], audios: [] };
+  assert.deepEqual(findGaps(l2, tr), []); // other tracks and tiny gaps don't count
+  console.log('findGaps ok');
+}
