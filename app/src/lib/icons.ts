@@ -67,6 +67,7 @@ import videocam from '@material-symbols/svg-400/rounded/videocam.svg?raw';
 import error from '@material-symbols/svg-400/rounded/error.svg?raw';
 import content_copy from '@material-symbols/svg-400/rounded/content_copy.svg?raw';
 import delete_sweep from '@material-symbols/svg-400/rounded/delete_sweep.svg?raw';
+import del from '@material-symbols/svg-400/rounded/delete.svg?raw';
 import tune from '@material-symbols/svg-400/rounded/tune.svg?raw';
 import colorize from '@material-symbols/svg-400/rounded/colorize.svg?raw';
 import block from '@material-symbols/svg-400/rounded/block.svg?raw';
@@ -166,6 +167,7 @@ export const ICONS = {
   error: m(error),
   content_copy: m(content_copy),
   delete_sweep: m(delete_sweep),
+  delete: m(del),
   videocam: m(videocam),
   groups: m(groups),
   auto_awesome_motion: m(auto_awesome_motion),

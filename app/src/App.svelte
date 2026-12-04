@@ -796,7 +796,7 @@
       <div class="row">
         <button class="sm" onclick={addText} title={t('addTextTip')}><Icon name="title" /> {t('addText')}</button>
         <button class="sm" onclick={addTitle} title={t('addTitleTip')}><Icon name="animation" /> {t('addTitle')}</button>
-        <button class="sm" onclick={() => freezeHere(1)} disabled={!overlays.some((o) => o.kind === 'video')} title={t('freezeTip')}><Icon name="ac_unit" /> {t('freeze')}</button>
+        <button class="sm icon" onclick={() => freezeHere(1)} disabled={!overlays.some((o) => o.kind === 'video')} title={t('freezeTip')} aria-label={t('freeze')}><Icon name="ac_unit" /></button>
         <button class="sm icon" onclick={(e) => (e.shiftKey ? cutAll() : cutHere())} disabled={!hasMedia}
           title={t('splitTip') + ' · Shift: ' + t('splitAllTip')} aria-label={t('splitAt')}><span class="up"><Icon name="content_cut" /></span></button>
         <button class="sm icon" onclick={() => { const n = closeGaps(); announce(n ? t('gapsClosed', { n }) : t('noGaps')); }} disabled={!hasMedia} title={t('closeGapsTip')} aria-label={t('closeGaps')}><Icon name="align_horizontal_left" /></button>
