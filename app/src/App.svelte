@@ -798,11 +798,11 @@
         <button class="sm" onclick={addTitle} title={t('addTitleTip')}><Icon name="animation" /> {t('addTitle')}</button>
         <button class="sm" onclick={() => freezeHere(1)} disabled={!overlays.some((o) => o.kind === 'video')} title={t('freezeTip')}><Icon name="ac_unit" /> {t('freeze')}</button>
         <button class="sm icon" onclick={(e) => (e.shiftKey ? cutAll() : cutHere())} disabled={!hasMedia}
-          title={t('splitTip') + ' · Shift: ' + t('splitAllTip')} aria-label={t('splitAt')}><Icon name="content_cut" /></button>
-        <button class="sm" onclick={() => { const n = closeGaps(); announce(n ? t('gapsClosed', { n }) : t('noGaps')); }} disabled={!hasMedia} title={t('closeGapsTip')}><Icon name="align_horizontal_left" /> {t('closeGaps')}</button>
+          title={t('splitTip') + ' · Shift: ' + t('splitAllTip')} aria-label={t('splitAt')}><span class="up"><Icon name="content_cut" /></span></button>
+        <button class="sm icon" onclick={() => { const n = closeGaps(); announce(n ? t('gapsClosed', { n }) : t('noGaps')); }} disabled={!hasMedia} title={t('closeGapsTip')} aria-label={t('closeGaps')}><Icon name="align_horizontal_left" /></button>
         <span class="tools" role="radiogroup" aria-label={t('tlTools')}>
           {#each TOOLS as k}
-            <button class="sm icon" class:on={tool === k} role="radio" aria-checked={tool === k} onclick={() => (tool = k)}
+            <button class="sm icon" class:on={tool === k} class:razor={k === 'razor'} role="radio" aria-checked={tool === k} onclick={() => (tool = k)}
               title={t('tool.' + k)} aria-label={t('tool.' + k)}><Icon name={TOOL_ICON[k]} /></button>
           {/each}
         </span>
@@ -973,7 +973,9 @@
   .mob-close, .dock, .scrim, .grab, .sheet-bar { display: none; }
 
   /* Phone: preview + transport + timeline fill the screen; panels open as bottom sheets from a tool dock. */
+  .up { display: inline-flex; transform: rotate(-90deg); }
   @media (max-width: 760px) {
+    .tools .razor { display: none; }
     .app {
       height: calc(100dvh / var(--ui-zoom)); min-height: 0;
       grid-template-columns: minmax(0, 1fr);
