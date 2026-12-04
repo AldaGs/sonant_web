@@ -9,7 +9,7 @@
   import { Grader, parseCube, type Color, type Lut } from './lib/grade';
   import { median } from './lib/reframe';
   import { SAFE_ZONES, type Platform } from './lib/safezones';
-  import { outputSize, type Aspect } from './lib/export';
+  import { outputSize, type Aspect, type Res } from './lib/export';
   import { untrack } from 'svelte';
   import { cleanup, cleanupRanges } from './lib/cleanup.svelte';
   import { speechRanges } from './lib/audio';
@@ -113,7 +113,9 @@
   const srcH = $derived(firstVideo?.height || 720);
   // Canvas shape for the whole project (Original, 9:16, 1:1, 4:5, 16:9); videos cover it around each strip's focus.
   let canvasAspect = $state<Aspect>('source');
-  const canvasSize = $derived(outputSize(srcW, srcH, 'source', canvasAspect));
+  let canvasRes = $state<Res>('source');
+  let resCustom = $state(false); // the resolution picker shows a number field // short side in pixels, or the first video's
+  const canvasSize = $derived(outputSize(srcW, srcH, canvasRes, canvasAspect));
   const frameW = $derived(canvasSize.width);
   const frameH = $derived(canvasSize.height);
 
@@ -447,6 +449,7 @@
     get busy() { return busy; }, set busy(v) { busy = v; },
     get canvas() { return canvas; },
     get canvasAspect() { return canvasAspect; }, set canvasAspect(v) { canvasAspect = v; },
+    get canvasRes() { return canvasRes; }, set canvasRes(v) { canvasRes = v; },
     get capInZone() { return capInZone; }, set capInZone(v) { capInZone = v; },
     get captions() { return captions; }, set captions(v) { captions = v; },
     get cleanBlobs() { return cleanBlobs; },
@@ -732,6 +735,16 @@
           <option value="4:5">4:5</option>
           <option value="16:9">16:9</option>
         </select>
+        <select class="ratio" bind:value={() => (resCustom ? 'custom' : canvasRes), (v) => { resCustom = v === 'custom'; if (!resCustom) canvasRes = v as Res; }} aria-label={t('ex.res')} title={t('ex.res')}>
+          <option value="source">{t('ex.original')}</option>
+          {#each [...new Set([2160, 1080, 720, 540, 480, canvasRes].filter((r) => r !== 'source'))].sort((a, b) => +b - +a) as r}<option value={r}>{r === 2160 ? '4K' : r + 'p'}</option>{/each}
+          <option value="custom">{t('custom')}…</option>
+        </select>
+        {#if resCustom}
+          <input class="resnum" type="number" min="16" max="4320" step="2" aria-label={t('customRes')} title={t('customRes')}
+            value={canvasRes === 'source' ? Math.min(srcW, srcH) : canvasRes}
+            onchange={(e) => { const n = Math.round(e.currentTarget.valueAsNumber); if (n >= 16 && n <= 4320) canvasRes = n; }} />
+        {/if}
         <button class="sm icon" onclick={() => (zoom = Math.max(0.5, zoom - 0.25))} aria-label={t('zoomOut')}><Icon name="zoom_out" /></button>
         <span class="mono small zl">{zoom === 1 ? t('fit') : `${Math.round(zoom * 100)}%`}</span>
         <button class="sm icon" onclick={() => (zoom = Math.min(3, zoom + 0.25))} aria-label={t('zoomIn')}><Icon name="zoom_in" /></button>
@@ -893,7 +906,7 @@
       </div>
     </div>
   {/if}
-  <ExportDialog bind:this={exporter} {name} {duration} captions={displayCaps} onsubtitles={captions.length ? download : undefined} {style} {srcW} {srcH} {canvasAspect}
+  <ExportDialog bind:this={exporter} {name} {duration} captions={displayCaps} onsubtitles={captions.length ? download : undefined} {style} {srcW} {srcH} {canvasAspect} {canvasRes}
     source={() => ({ files, assets: $state.snapshot(assets), audios: $state.snapshot(liveAudios), overlays: $state.snapshot(shownOverlays), speech: $state.snapshot(speech), luts, clipVolume, zoomShake: !!autoZoom?.shake, clean: denoise ? new Map(cleanBlobs) : undefined, zooms: $state.snapshot(zooms), zoomScale: autoZoom?.scale })} />
 {/if}
 
@@ -936,6 +949,7 @@
   .frame { position: absolute; inset: 16px; container-type: size; display: grid; place-items: safe center; overflow: auto; }
   .fit { position: relative; aspect-ratio: var(--ar); width: calc(min(100cqw, 100cqh * var(--ar)) * var(--z)); }
   canvas { display: block; width: 100%; height: 100%; border-radius: 12px; background: #000; cursor: pointer; touch-action: none; }
+  .resnum { width: 5.5em; }
   canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .badge { position: absolute; top: 12px; left: 12px; z-index: 1; background: rgb(15 15 15 / .8); font-size: 12px; padding: 4px 10px; border-radius: 999px; pointer-events: none; }
   .empty { position: absolute; inset: 16px; display: grid; place-items: center; border: 1px dashed var(--border); border-radius: 12px; cursor: pointer; color: var(--muted); text-align: center; padding: 16px; }

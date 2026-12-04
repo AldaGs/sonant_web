@@ -19,7 +19,9 @@ export function createPreview(ed: Ed) {
     const cv = ed.canvas;
     let id = 0;
     const tick = () => {
-      const w = ed.frameW, h = ed.frameH;
+      // Draw at the size it shows on screen (× pixel ratio), never above the project size: a 4K project previews at screen size.
+      const k = Math.min(1, ((cv.clientWidth || ed.frameW) * devicePixelRatio) / ed.frameW);
+      const w = Math.round(ed.frameW * k), h = Math.round(ed.frameH * k);
       if (cv.width !== w || cv.height !== h) ((cv.width = w), (cv.height = h));
       const o = ed.player.tick();
       ed.time = o;

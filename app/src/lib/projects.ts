@@ -14,7 +14,7 @@ export type ProjectDoc = {
   v?: number; /* doc version: 2 = every track works the same (model.ts); older docs are upgraded on load (migrate.ts) */
   name: string; captions: Caption[]; style: Style; language: 'english' | 'spanish' | null;
   segments?: Segment[]; clips?: Clip[]; /* version 1 only: the V1 sequence */
-  speakers?: string[]; assets?: Asset[]; audios?: AudioItem[]; clipVolume?: number; overlays?: Overlay[]; showTr?: boolean; denoise?: number; /* AI noise reduction mix for the clips' sound, 0 = off */ autoZoom?: import('./autozoom').AutoZoom | null; luts?: { id: string; name: string }[]; aspect?: import('./export').Aspect; words?: Record<string, Word[]>; tracks?: import('./tracks').Tracks;
+  speakers?: string[]; assets?: Asset[]; audios?: AudioItem[]; clipVolume?: number; overlays?: Overlay[]; showTr?: boolean; denoise?: number; /* AI noise reduction mix for the clips' sound, 0 = off */ autoZoom?: import('./autozoom').AutoZoom | null; luts?: { id: string; name: string }[]; aspect?: import('./export').Aspect; res?: import('./export').Res; words?: Record<string, Word[]>; tracks?: import('./tracks').Tracks;
 };
 export type ProjectMeta = { id: string; name: string; created: number; updated: number; duration: number; clips: number; thumb?: string };
 

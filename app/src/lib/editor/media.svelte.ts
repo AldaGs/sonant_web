@@ -149,6 +149,7 @@ export function createMedia(ed: Ed) {
     ed.denoise = doc.denoise ?? 0;
     ed.tracks = doc.tracks ?? { v: [], a: [] };
     ed.canvasAspect = doc.aspect ?? 'source';
+    ed.canvasRes = doc.res ?? 'source';
     Promise.all((doc.luts ?? []).map((l) => store.get<Lut>('lut:' + l.id))).then((r) => (ed.luts = r.filter((x): x is Lut => !!x)));
     // A local (installed) font isn't in the list until "Use my fonts" runs again; keep it selectable.
     if (!ed.fonts.some((f) => f.family === ed.style.family)) ed.fonts = [...ed.fonts, { family: ed.style.family, weight: ed.style.weight }];
@@ -166,7 +167,7 @@ export function createMedia(ed: Ed) {
 
 
   async function saveNow() {
-    const doc: ProjectDoc = { ...$state.snapshot({ v: DOC_VERSION, name: ed.name, captions: ed.captions, style: ed.style, language: ed.language, speakers: ed.speakers, assets: ed.assets, audios: ed.audios, clipVolume: ed.clipVolume, overlays: ed.overlays, showTr: ed.showTr, autoZoom: ed.autoZoom, denoise: ed.denoise, tracks: ed.tracks }), luts: ed.luts.map((l) => ({ id: l.id, name: l.name })), aspect: ed.canvasAspect, words: ed.wordCache };
+    const doc: ProjectDoc = { ...$state.snapshot({ v: DOC_VERSION, name: ed.name, captions: ed.captions, style: ed.style, language: ed.language, speakers: ed.speakers, assets: ed.assets, audios: ed.audios, clipVolume: ed.clipVolume, overlays: ed.overlays, showTr: ed.showTr, autoZoom: ed.autoZoom, denoise: ed.denoise, tracks: ed.tracks }), luts: ed.luts.map((l) => ({ id: l.id, name: l.name })), aspect: ed.canvasAspect, res: ed.canvasRes, words: ed.wordCache };
     const meta: Partial<ProjectMeta> = { duration: ed.duration, clips: ed.overlays.filter((o) => o.kind !== 'text').length };
     if (Date.now() - lastThumb > 10000) {
       const th = thumbnail();
@@ -177,7 +178,7 @@ export function createMedia(ed: Ed) {
   }
   $effect(() => {
     $state.snapshot({ v: DOC_VERSION, name: ed.name, captions: ed.captions, style: ed.style, language: ed.language, speakers: ed.speakers, assets: ed.assets, audios: ed.audios, clipVolume: ed.clipVolume, overlays: ed.overlays, showTr: ed.showTr, autoZoom: ed.autoZoom, denoise: ed.denoise, tracks: ed.tracks });
-    void ed.luts.length, ed.canvasAspect;
+    void ed.luts.length, ed.canvasAspect, ed.canvasRes;
     void ed.thumbs[firstVideo() ?? '']?.length; // first video's thumbnails ready → refresh the card
     if (!ready) return;
     ed.saving = true;
@@ -190,7 +191,7 @@ export function createMedia(ed: Ed) {
   }
   async function restoreVersion(v: Version) {
     // Keep the current state as a version first, so restoring can itself be undone from here.
-    await addVersion(ed.projectId, { ...$state.snapshot({ v: DOC_VERSION, name: ed.name, captions: ed.captions, style: ed.style, language: ed.language, speakers: ed.speakers, assets: ed.assets, audios: ed.audios, clipVolume: ed.clipVolume, overlays: ed.overlays, showTr: ed.showTr, autoZoom: ed.autoZoom, denoise: ed.denoise, tracks: ed.tracks }), aspect: ed.canvasAspect } as ProjectDoc, { force: true, label: t('beforeRestore') });
+    await addVersion(ed.projectId, { ...$state.snapshot({ v: DOC_VERSION, name: ed.name, captions: ed.captions, style: ed.style, language: ed.language, speakers: ed.speakers, assets: ed.assets, audios: ed.audios, clipVolume: ed.clipVolume, overlays: ed.overlays, showTr: ed.showTr, autoZoom: ed.autoZoom, denoise: ed.denoise, tracks: ed.tracks }), aspect: ed.canvasAspect, res: ed.canvasRes } as ProjectDoc, { force: true, label: t('beforeRestore') });
     ed.commit();
     const d = migrateDoc({ ...v.doc, assets: ed.assets.filter((a) => (v.doc.assets ?? []).some((x) => x.id === a.id)) });
     const have = new Set(ed.assets.map((a) => a.id)); // media deleted since then can't come back

@@ -18,7 +18,7 @@ import { byTrack } from './tracks.ts';
 import { compose, type ComposeEnv } from './compose.ts';
 
 export type Aspect = 'source' | '16:9' | '9:16' | '1:1' | '4:5';
-export type Res = 'source' | 2160 | 1080 | 720 | 540 | 480;
+export type Res = 'source' | number; // short side in pixels
 export type Quality = 'draft' | 'standard' | 'high';
 // loudness: normalize the mix to −14 LUFS (TikTok/YouTube/Spotify target). voice: clean up the clips' own sound
 // (rumble filter + gentle compression), for speech recorded on a phone.

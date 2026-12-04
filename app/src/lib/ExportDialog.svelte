@@ -6,10 +6,11 @@
   import type { Style } from './render';
   import { t } from './i18n.svelte';
 
-  let { source, name, duration, captions, style, srcW, srcH, canvasAspect = 'source', onsubtitles }: {
+  let { source, name, duration, captions, style, srcW, srcH, canvasAspect = 'source', canvasRes = 'source', onsubtitles }: {
     onsubtitles?: (ext: 'srt' | 'vtt') => void; // caption files, offered once there are captions
     source: () => ExportSource; name: string; duration: number; captions: Caption[]; /* output time */ style: Style; srcW: number; srcH: number;
     canvasAspect?: Aspect; // the project's canvas shape: the default output shape
+    canvasRes?: Res; // the project's resolution: the default output resolution
   } = $props();
 
   let dialog = $state<HTMLDialogElement>();
@@ -60,6 +61,7 @@
   export function open() {
     error = '';
     aspect = canvasAspect;
+    res = canvasRes;
     dialog?.showModal();
   }
 
@@ -137,7 +139,7 @@
   <fieldset disabled={running}>
     <legend>{t('ex.res')}</legend>
     <div class="seg">
-      {#each RESES as r}
+      {#each RESES.includes(canvasRes) ? RESES : [...RESES, canvasRes] as r}
         <button class:on={res === r} aria-pressed={res === r} onclick={() => (res = r)}>{r === 'source' ? t('ex.original') : r === 2160 ? '4K' : `${r}p`}</button>
       {/each}
     </div>

@@ -38,6 +38,7 @@ export interface Ed {
   busy: boolean;
   readonly canvas: HTMLCanvasElement | undefined;
   canvasAspect: Aspect;
+  canvasRes: import('../export').Res;
   capInZone: boolean;
   captions: Caption[];
   readonly cleanBlobs: Map<string, Blob>;
