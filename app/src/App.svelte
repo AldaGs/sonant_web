@@ -380,11 +380,19 @@
     addEventListener('pointercancel', up, true);
     return () => (removeEventListener('pointerdown', down, true), removeEventListener('pointerup', up, true), removeEventListener('pointercancel', up, true));
   });
+  // Topmost visible strip under the playhead (only when there's more than one to pick from).
+  const clipUnder = $derived(shownOverlays.length < 2 ? '' :
+    shownOverlays.filter((o) => time >= o.at && time < o.at + o.len).sort((a, b) => (b.track ?? 0) - (a.track ?? 0))[0]?.id ?? '');
+  let lastUnder: string | null = null;
   $effect(() => {
-    const id = capUnder;
-    if (!autoSelect || pressing) return;
-    if (id) { if (selectedCapIds.length !== 1 || selectedCapIds[0] !== id) selectedCapIds = [id]; }
-    else if (selectedCapIds.length) selectedCapIds = [];
+    const key = (capUnder ?? '') + '|' + clipUnder;
+    if (!autoSelect) return void (lastUnder = null);
+    if (pressing || key === lastUnder) return;
+    lastUnder = key;
+    untrack(() => {
+      selectedCapIds = capUnder ? [capUnder] : [];
+      if (shownOverlays.length > 1) selectedOverlay = clipUnder;
+    });
   });
 
   // Clear every selection so the inspector goes back to the caption styles.
@@ -789,8 +797,8 @@
         <button class="sm" onclick={addText} title={t('addTextTip')}><Icon name="title" /> {t('addText')}</button>
         <button class="sm" onclick={addTitle} title={t('addTitleTip')}><Icon name="animation" /> {t('addTitle')}</button>
         <button class="sm" onclick={() => freezeHere(1)} disabled={!overlays.some((o) => o.kind === 'video')} title={t('freezeTip')}><Icon name="ac_unit" /> {t('freeze')}</button>
-        <button class="sm" onclick={cutHere} disabled={!hasMedia} title={t('splitTip')}><Icon name="content_cut" /> {t('splitAt')}</button>
-        <button class="sm" onclick={cutAll} title={t('splitAllTip')}><Icon name="content_cut" /> {t('splitAll')}</button>
+        <button class="sm icon" onclick={(e) => (e.shiftKey ? cutAll() : cutHere())} disabled={!hasMedia}
+          title={t('splitTip') + ' · Shift: ' + t('splitAllTip')} aria-label={t('splitAt')}><Icon name="content_cut" /></button>
         <button class="sm" onclick={() => { const n = closeGaps(); announce(n ? t('gapsClosed', { n }) : t('noGaps')); }} disabled={!hasMedia} title={t('closeGapsTip')}><Icon name="align_horizontal_left" /> {t('closeGaps')}</button>
         <span class="tools" role="radiogroup" aria-label={t('tlTools')}>
           {#each TOOLS as k}
@@ -798,7 +806,7 @@
               title={t('tool.' + k)} aria-label={t('tool.' + k)}><Icon name={TOOL_ICON[k]} /></button>
           {/each}
         </span>
-        <button class="sm" onclick={deleteSelected} disabled={!selectedOverlay && !selectedAudio} title={t('delTip')}>{t('del')}</button>
+        <button class="sm icon" onclick={deleteSelected} disabled={!selectedOverlay && !selectedAudio} title={t('delTip')} aria-label={t('del')}><Icon name="delete" /></button>
         <button class="sm icon" class:on={snapOn} aria-pressed={snapOn} title={t('snapTip')} aria-label={t('snap')}
           onclick={() => (snapOn = !snapOn)}><Icon name="magnet" /></button>
         <button class="sm icon" class:on={autoSelect} aria-pressed={autoSelect} title={t('autoSelectTip')} aria-label={t('autoSelect')}
