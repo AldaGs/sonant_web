@@ -12,6 +12,7 @@ import { wantsProxy, makeProxy, loadProxy, saveProxy, deleteProxy } from '../pro
 import { cleanAudio, cleanKey } from '../denoise';
 import { importFile, loadFile, mediaKind } from '../assets';
 import { thumbnails } from '../thumbs';
+import { limiter } from '../limit';
 import { audioPeaks } from '../waveform';
 import * as store from '../store';
 import { t, ui } from '../i18n.svelte';
@@ -86,6 +87,9 @@ export function createMedia(ed: Ed) {
     await deleteProxy(a.id);
   }
 
+  // Opening a project with many big clips used to decode all of them at once (a <video> for thumbnails and a
+  // waveform each), which can use up the browser's video decoders and leave preview clips black.
+  const thumbJobs = limiter(1), peakJobs = limiter(2);
   // Make a file usable: object URL, thumbnails, waveform.
   function register(a: Asset, f: File) {
     ed.files.set(a.id, f);
@@ -104,9 +108,9 @@ export function createMedia(ed: Ed) {
       ed.thumbs[a.id] = Array.from({ length: 120 }, (_, i) => ({ t: i * 5, url })); // a still looks the same all along (up to 10 min)
       return;
     }
-    if (a.kind === 'video') thumbnails(url, a.duration).then((th) => (ed.thumbs[a.id] = th)).catch(() => {});
+    if (a.kind === 'video') thumbJobs(() => thumbnails(url, a.duration)).then((th) => (ed.thumbs[a.id] = th)).catch(() => {});
     if (a.proxy) loadProxy(a.id).then((b) => b && (ed.proxyUrls[a.id] = URL.createObjectURL(b)));
-    audioPeaks(f).then((p) => (ed.peaks[a.id] = p)).catch(() => {}); // no audio track: no waveform
+    peakJobs(() => audioPeaks(f)).then((p) => (ed.peaks[a.id] = p)).catch(() => {}); // no audio track: no waveform
   }
 
   onMount(async () => {

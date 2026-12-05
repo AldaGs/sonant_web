@@ -57,6 +57,8 @@ export function installHandlers() {
   if (typeof window === 'undefined') return;
   window.addEventListener('error', (e) => logError(e.error ?? e.message, 'page'));
   window.addEventListener('unhandledrejection', (e) => logError(e.reason, 'promise'));
+  // A reload or a closed tab is not a crash (a crashed tab never gets this event): work in progress just stops.
+  window.addEventListener('pagehide', () => write(BUSY, null));
 }
 
 // What probably happened and what to try, as i18n keys.
