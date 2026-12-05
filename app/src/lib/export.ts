@@ -156,13 +156,30 @@ async function mixAudio(src: ExportSource, seconds: number, opts: Partial<Export
   return mix;
 }
 
+// A fresh file in the browser's private storage (OPFS) to write the export into. Earlier exports are deleted
+// first: only the latest result is kept (the dialog shows one at a time).
+async function diskFile() {
+  try {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle('exports', { create: true });
+    for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) await dir.removeEntry(name).catch(() => {});
+    const name = `export-${Date.now()}.mp4`;
+    const handle = await dir.getFileHandle(name, { create: true });
+    if (!('createWritable' in handle)) return null;
+    const stream = await handle.createWritable();
+    return { dir, name, handle, stream };
+  } catch {
+    return null;
+  }
+}
+
 export async function exportVideo(
   src: ExportSource, captions: Caption[], style: Style, opts: ExportOptions,
   onProgress: (p: number) => void, signal: AbortSignal,
 ): Promise<Blob> {
   // Loaded on demand so the encoder library doesn't slow down the first page load.
   const {
-    Input, Output, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS,
+    Input, Output, BlobSource, BufferTarget, StreamTarget, Mp4OutputFormat, ALL_FORMATS,
     CanvasSink, CanvasSource, AudioBufferSource,
     canEncodeVideo, QUALITY_LOW, QUALITY_MEDIUM, QUALITY_HIGH,
   } = await import('mediabunny');
@@ -184,7 +201,12 @@ export async function exportVideo(
 
   const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext('2d')! as unknown as CanvasRenderingContext2D;
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
+  // The finished video goes straight to a file on disk as it is encoded, so a long or high-resolution export
+  // doesn't have to fit in the tab's memory. Without disk access (older browsers): in memory, as before.
+  const disk = await diskFile();
+  const output = disk
+    ? new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(disk.stream, { chunked: true }) })
+    : new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
   const bitrate = { draft: QUALITY_LOW, standard: QUALITY_MEDIUM, high: QUALITY_HIGH }[opts.quality];
   const vOut = new CanvasSource(canvas, { codec: 'avc', bitrate });
   output.addVideoTrack(vOut, { frameRate: opts.fps });
@@ -297,7 +319,9 @@ export async function exportVideo(
     await output.finalize();
   } catch (e) {
     await output.cancel().catch(() => {});
+    if (disk) await disk.dir.removeEntry(disk.name).catch(() => {});
     throw e;
   }
-  return new Blob([output.target.buffer!], { type: 'video/mp4' });
+  if (disk) return new Blob([await disk.handle.getFile()], { type: 'video/mp4' }); // backed by the file on disk
+  return new Blob([(output.target as InstanceType<typeof BufferTarget>).buffer!], { type: 'video/mp4' });
 }

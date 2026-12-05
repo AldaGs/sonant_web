@@ -54,10 +54,17 @@ export function createMedia(ed: Ed) {
     })();
   }); // assetId → progress while building
   const previewUrl = (id: string) => ed.proxyUrls[id] ?? ed.urls[id];
-  async function buildProxy(a: Asset) {
+  // One preview copy at a time: each decodes and encodes a whole video, and importing many big clips at once
+  // used to run them all together, which can run the tab out of memory.
+  let proxyQueue: Promise<unknown> = Promise.resolve();
+  function buildProxy(a: Asset) {
     const f = ed.files.get(a.id);
     if (!f || a.id in ed.proxyPct) return;
-    ed.proxyPct[a.id] = 0;
+    ed.proxyPct[a.id] = 0; // shows as waiting until its turn
+    const run = proxyQueue.then(() => (ed.assets.some((x) => x.id === a.id) ? buildProxyNow(a, f) : void delete ed.proxyPct[a.id]));
+    proxyQueue = run.catch(() => {});
+  }
+  async function buildProxyNow(a: Asset, f: File) {
     begin('proxy', { file: a.name, secs: Math.round(a.duration) }, ed.projectId);
     try {
       const blob = await makeProxy(f, (p) => (ed.proxyPct[a.id] = p));
