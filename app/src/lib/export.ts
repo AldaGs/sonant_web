@@ -33,6 +33,16 @@ export function outputSize(srcW: number, srcH: number, res: Res, aspect: Aspect)
   return ratio >= 1 ? { width: even(short * ratio), height: even(short) } : { width: even(short), height: even(short / ratio) };
 }
 
+// Rough size of the finished MP4, from the encoder's own bitrate formula (Mediabunny: 3 Mbps for 1080p H.264 at
+// medium, scaled by pixels^0.95 and the quality level) plus the sound.
+const QUALITY_FACTOR: Record<Quality, number> = { draft: 0.3 * Math.exp(2.5538 * 0.25), standard: 0.3 * Math.exp(2.5538 * 0.5), high: 0.3 * Math.exp(2.5538 * 0.75) };
+export function estimateBytes(width: number, height: number, quality: Quality, seconds: number) {
+  const video = 3e6 * Math.pow((width * height) / (1920 * 1080), 0.95) * QUALITY_FACTOR[quality];
+  return ((video + 192e3) * seconds) / 8;
+}
+// Past this, an export kept in memory (browsers that can't write files) is likely to crash the tab.
+const MEMORY_LIMIT = 500e6;
+
 // Source timestamps of every output frame at a fixed fps, walking the kept segments in order.
 // Speed changes how fast source time moves per output frame; a freeze frame repeats its first frame.
 export function* frameTimes(segs: Segment[], fps: number) {
@@ -156,13 +166,34 @@ async function mixAudio(src: ExportSource, seconds: number, opts: Partial<Export
   return mix;
 }
 
+// A fresh file in the browser's private storage (OPFS) to write the export into. Earlier exports are deleted
+// first: only the latest result is kept (the dialog shows one at a time).
+async function diskFile(need: number) {
+  // Same storage as the project's media: make sure the file fits before spending minutes encoding it.
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  if (est?.quota && est.quota - (est.usage ?? 0) < need * 1.2) throw new Error('err.diskFull');
+  try {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle('exports', { create: true });
+    for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) await dir.removeEntry(name).catch(() => {});
+    const name = `export-${Date.now()}.mp4`;
+    const handle = await dir.getFileHandle(name, { create: true });
+    if (!('createWritable' in handle)) return null;
+    const stream = await handle.createWritable();
+    return { handle, stream, drop: () => dir.removeEntry(name).catch(() => {}) };
+  } catch {
+    return null;
+  }
+}
+
 export async function exportVideo(
   src: ExportSource, captions: Caption[], style: Style, opts: ExportOptions,
   onProgress: (p: number) => void, signal: AbortSignal,
+  dest?: FileSystemFileHandle, // a file the person picked: written there directly (no browser storage, no memory)
 ): Promise<Blob> {
   // Loaded on demand so the encoder library doesn't slow down the first page load.
   const {
-    Input, Output, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS,
+    Input, Output, BlobSource, BufferTarget, StreamTarget, Mp4OutputFormat, ALL_FORMATS,
     CanvasSink, CanvasSource, AudioBufferSource,
     canEncodeVideo, QUALITY_LOW, QUALITY_MEDIUM, QUALITY_HIGH,
   } = await import('mediabunny');
@@ -172,20 +203,36 @@ export async function exportVideo(
   // Frame size from the first video or picture on the lowest track (a timeline of only text: 1080p).
   const first = byTrack(src.overlays).map((o) => o.assetId && assets.get(o.assetId)).find((a) => a && a.width) || undefined;
   const { width, height } = outputSize(first?.width ?? 1920, first?.height ?? 1080, opts.res, opts.aspect);
-  if (!(await canEncodeVideo('avc', { width, height })))
+  const bitrate = { draft: QUALITY_LOW, standard: QUALITY_MEDIUM, high: QUALITY_HIGH }[opts.quality];
+  if (!(await canEncodeVideo('avc', { width, height, bitrate })))
     throw new Error('err.noH264');
   const aCodec = await audioCodec();
 
   if (src.overlays.some((o) => o.behind || (o.fill && !o.fx?.key && (o.fx?.behind || o.fx?.bg)))) await loadSegmenter(); // frames must be segmented
   const seconds = timelineEnd(src, (id) => durations.get(id) ?? 0);
   const total = Math.max(1, Math.ceil(seconds * opts.fps - 1e-6));
-  const mix = await mixAudio(src, total / opts.fps, opts);
-  if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+  const need = estimateBytes(width, height, opts.quality, total / opts.fps);
+  const disk = dest
+    ? { handle: dest, stream: await dest.createWritable(), drop: async () => { await (dest as unknown as { remove?: () => Promise<void> }).remove?.().catch(() => {}); } }
+    : await diskFile(need);
+  if (!disk && need > MEMORY_LIMIT) throw new Error('err.exportTooBig');
+  let mix: AudioBuffer | null;
+  try {
+    mix = await mixAudio(src, total / opts.fps, opts);
+    if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+  } catch (e) {
+    await disk?.stream.abort().catch(() => {});
+    await disk?.drop();
+    throw e;
+  }
 
   const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext('2d')! as unknown as CanvasRenderingContext2D;
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
-  const bitrate = { draft: QUALITY_LOW, standard: QUALITY_MEDIUM, high: QUALITY_HIGH }[opts.quality];
+  // The finished video goes straight to a file on disk as it is encoded, so a long or high-resolution export
+  // doesn't have to fit in the tab's memory. Without disk access (older browsers): in memory, as before.
+  const output = disk
+    ? new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(disk.stream, { chunked: true }) })
+    : new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
   const vOut = new CanvasSource(canvas, { codec: 'avc', bitrate });
   output.addVideoTrack(vOut, { frameRate: opts.fps });
   const aOut = mix ? new AudioBufferSource({ codec: aCodec, bitrate }) : null;
@@ -297,7 +344,10 @@ export async function exportVideo(
     await output.finalize();
   } catch (e) {
     await output.cancel().catch(() => {});
+    if (disk) await disk.drop();
+    if ((e as Error)?.name === 'QuotaExceededError') throw new Error('err.diskFull');
     throw e;
   }
-  return new Blob([output.target.buffer!], { type: 'video/mp4' });
+  if (disk) return new Blob([await disk.handle.getFile()], { type: 'video/mp4' }); // backed by the file on disk
+  return new Blob([(output.target as InstanceType<typeof BufferTarget>).buffer!], { type: 'video/mp4' });
 }

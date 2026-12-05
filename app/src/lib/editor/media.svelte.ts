@@ -12,6 +12,7 @@ import { wantsProxy, makeProxy, loadProxy, saveProxy, deleteProxy } from '../pro
 import { cleanAudio, cleanKey } from '../denoise';
 import { importFile, loadFile, mediaKind } from '../assets';
 import { thumbnails } from '../thumbs';
+import { limiter } from '../limit';
 import { audioPeaks } from '../waveform';
 import * as store from '../store';
 import { t, ui } from '../i18n.svelte';
@@ -54,10 +55,17 @@ export function createMedia(ed: Ed) {
     })();
   }); // assetId → progress while building
   const previewUrl = (id: string) => ed.proxyUrls[id] ?? ed.urls[id];
-  async function buildProxy(a: Asset) {
+  // One preview copy at a time: each decodes and encodes a whole video, and importing many big clips at once
+  // used to run them all together, which can run the tab out of memory.
+  let proxyQueue: Promise<unknown> = Promise.resolve();
+  function buildProxy(a: Asset) {
     const f = ed.files.get(a.id);
     if (!f || a.id in ed.proxyPct) return;
-    ed.proxyPct[a.id] = 0;
+    ed.proxyPct[a.id] = 0; // shows as waiting until its turn
+    const run = proxyQueue.then(() => (ed.assets.some((x) => x.id === a.id) ? buildProxyNow(a, f) : void delete ed.proxyPct[a.id]));
+    proxyQueue = run.catch(() => {});
+  }
+  async function buildProxyNow(a: Asset, f: File) {
     begin('proxy', { file: a.name, secs: Math.round(a.duration) }, ed.projectId);
     try {
       const blob = await makeProxy(f, (p) => (ed.proxyPct[a.id] = p));
@@ -79,6 +87,9 @@ export function createMedia(ed: Ed) {
     await deleteProxy(a.id);
   }
 
+  // Opening a project with many big clips used to decode all of them at once (a <video> for thumbnails and a
+  // waveform each), which can use up the browser's video decoders and leave preview clips black.
+  const thumbJobs = limiter(1), peakJobs = limiter(2);
   // Make a file usable: object URL, thumbnails, waveform.
   function register(a: Asset, f: File) {
     ed.files.set(a.id, f);
@@ -97,9 +108,9 @@ export function createMedia(ed: Ed) {
       ed.thumbs[a.id] = Array.from({ length: 120 }, (_, i) => ({ t: i * 5, url })); // a still looks the same all along (up to 10 min)
       return;
     }
-    if (a.kind === 'video') thumbnails(url, a.duration).then((th) => (ed.thumbs[a.id] = th)).catch(() => {});
+    if (a.kind === 'video') thumbJobs(() => thumbnails(url, a.duration)).then((th) => (ed.thumbs[a.id] = th)).catch(() => {});
     if (a.proxy) loadProxy(a.id).then((b) => b && (ed.proxyUrls[a.id] = URL.createObjectURL(b)));
-    audioPeaks(f).then((p) => (ed.peaks[a.id] = p)).catch(() => {}); // no audio track: no waveform
+    peakJobs(() => audioPeaks(f)).then((p) => (ed.peaks[a.id] = p)).catch(() => {}); // no audio track: no waveform
   }
 
   onMount(async () => {

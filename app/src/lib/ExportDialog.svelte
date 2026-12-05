@@ -23,7 +23,7 @@
   let progress = $state(0);
   let running = $state(false);
   let error = $state('');
-  let result = $state<{ url: string; name: string; mb: string; secs: string; file: File } | null>(null);
+  let result = $state<{ url: string; name: string; mb: string; secs: string; file: File; saved?: boolean } | null>(null);
   // Web Share with files (phones, Safari, Chrome on Windows/ChromeOS/Android): send the MP4 straight to an app.
   const canShare = (f: File) => typeof navigator !== 'undefined' && !!navigator.canShare?.({ files: [f] });
   async function share() {
@@ -77,6 +77,18 @@
   }
 
   async function start() {
+    const fileName = (name || 'sonant') + '-captioned.mp4';
+    // Chrome and Edge on a computer: ask where to save first, then write the video straight into that file
+    // (no copy in the browser's storage or memory, which big 4K exports can run out of).
+    let dest: FileSystemFileHandle | undefined;
+    const pick = (window as unknown as { showSaveFilePicker?: (o: object) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
+    if (pick) {
+      try {
+        dest = await pick({ suggestedName: fileName, types: [{ description: 'MP4', accept: { 'video/mp4': ['.mp4'] } }] });
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return; // closed the save window
+      }
+    }
     if (result) URL.revokeObjectURL(result.url);
     result = null;
     error = '';
@@ -91,15 +103,16 @@
     try {
       // Snapshot so edits during export don't change what's being rendered.
       const blob = await exportVideo(src0, $state.snapshot(captions), $state.snapshot(style),
-        { res, aspect, fps, quality, loudness, voice }, (p) => (progress = p), abort.signal);
+        { res, aspect, fps, quality, loudness, voice }, (p) => (progress = p), abort.signal, dest);
       result = {
         url: URL.createObjectURL(blob),
-        name: (name || 'sonant') + '-captioned.mp4',
+        name: dest?.name ?? fileName,
         mb: (blob.size / 1e6).toFixed(1),
         secs: ((performance.now() - t0) / 1000).toFixed(1),
-        file: new File([blob], (name || 'sonant') + '-captioned.mp4', { type: 'video/mp4' }),
+        file: new File([blob], dest?.name ?? fileName, { type: 'video/mp4' }),
+        saved: !!dest,
       };
-      download(result.url, result.name);
+      if (!dest) download(result.url, result.name); // already saved where they chose
     } catch (e) {
       error = (e as Error).name === 'AbortError' ? 'ex.cancelled' : (e as Error).message;
       logError(e, 'export');
@@ -188,7 +201,7 @@
   {/if}
   {#if error}<p class="error">{t(error)}</p>{/if}
   {#if result}
-    <p>{t('ex.done', { s: result.secs, mb: result.mb })}</p>
+    <p>{t('ex.done', { s: result.secs, mb: result.mb })}{#if result.saved}{' '}{t('ex.savedAs', { name: result.name })}{/if}</p>
     <a class="dl" href={result.url} download={result.name}>{t('ex.download', { name: result.name })}</a>
     {#if canShare(result.file)}<button class="sm" onclick={share}>{t('ex.share')}</button>{/if}
   {/if}

@@ -32,7 +32,9 @@ export function createPreview(ed: Ed) {
       const cap = ed.displayCaps.find((c) => o >= startOf(c) && o < endOf(c));
       capOnScreen = cap ? ed.captions.find((c) => c.id === cap.id) ?? cap : null;
       capBox = null;
-      const r = compose(ctx, byTrack(overlaysAt(ed.shownOverlays, o)), o, cap ?? null, env);
+      const shown = overlaysAt(ed.shownOverlays, o);
+      const r = compose(ctx, byTrack(shown), o, cap ?? null, env);
+      drawClipStatus(ctx, shown);
       placed = r.placed;
       capBox = r.capBox;
       const sel = placed.find((p) => p.id === ed.selectedOverlay);
@@ -49,6 +51,33 @@ export function createPreview(ed: Ed) {
     untrack(tick); // the loop reads and writes state every frame; the effect itself only depends on the canvas
     return () => cancelAnimationFrame(id);
   });
+
+  // A video on screen without a picture says why (loading, failed, not saved here) instead of staying black.
+  function drawClipStatus(ctx: CanvasRenderingContext2D, shown: Overlay[]) {
+    const lines: { text: string; bad: boolean }[] = [];
+    for (const x of shown) {
+      if (x.kind !== 'video') continue;
+      const st = ed.player.status(x.id);
+      if (!st) continue;
+      const id = x.fx?.rev ? x.fx.rev.assetId : x.assetId;
+      const name = ed.assets.find((a) => a.id === id)?.name ?? '';
+      lines.push({ text: t('clip.' + st, { name }), bad: st !== 'loading' });
+    }
+    if (!lines.length) return;
+    const H = ctx.canvas.height, size = Math.max(11, Math.round(H / 36)), pad = Math.round(size * 0.6);
+    ctx.save();
+    ctx.font = `600 ${size}px system-ui, sans-serif`;
+    ctx.textBaseline = 'middle';
+    lines.slice(0, 4).forEach((l, i) => {
+      const w = Math.min(ctx.canvas.width - 2 * pad, ctx.measureText(l.text).width + 2 * pad), h = size + pad;
+      const y = pad + i * (h + pad / 2);
+      ctx.fillStyle = l.bad ? 'rgba(160,30,30,0.85)' : 'rgba(0,0,0,0.65)';
+      ctx.fillRect(pad, y, w, h);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(l.text, pad * 2, y + h / 2, w - 2 * pad);
+    });
+    ctx.restore();
+  }
 
   // Make sure the chosen font is downloaded before the canvas uses it.
   $effect(() => {

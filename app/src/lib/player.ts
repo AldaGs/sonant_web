@@ -5,6 +5,7 @@ import { fileAt, segOf, timelineEnd } from './model';
 import type { Overlay } from './overlay';
 import { duckGain } from './audio';
 import { setVolume, unlockAudio } from './mediavol.ts';
+import { logError } from './crash';
 
 export type PlayerState = {
   overlays: Overlay[]; // every video track; output time
@@ -16,11 +17,19 @@ export type PlayerState = {
   audioUrl: (assetId: string, linked: boolean) => string | undefined; // what <audio> plays (noise-reduced copy when there is one)
 };
 
-type Slot = { el: HTMLMediaElement; key: string; url: string; item: string | null; hold?: HTMLCanvasElement; held?: boolean };
+type Slot = { el: HTMLMediaElement; key: string; url: string; item: string | null; hold?: HTMLCanvasElement; held?: boolean;
+  born: number; broken?: boolean; used: number };
+export type ClipStatus = 'loading' | 'error' | 'missing';
 type Need = { id: string; key: string; url: string; file: number; active: boolean; rate: number; vol: number; frozen: boolean; video: boolean };
 
 const PRE = 0.6; // seconds ahead an upcoming item gets its element ready (seeked to its first frame)
-const KEEP = 3; // spare elements kept per file
+// Spare elements kept per file. Each video element can hold a decoder, and the browser only has so many:
+// with many big clips, spares crowd out the ones that are playing (they then stay black).
+const KEEP = { v: 1, a: 2 };
+const KEEP_VIDEO_TOTAL = 3; // spare video elements across all files (the most recently used stay)
+const STUCK = 12000; // ms an element may take to show its first frame before it's replaced
+const TRIES = 3; // attempts per file before giving up (until the next play)
+const SHOW_LOADING = 400; // ms before "loading" is reported (a normal seek is quicker)
 
 // One clock in output time drives every track. Media elements are pooled per file: an item borrows one while
 // it plays (or is about to), so a talk cut into hundreds of pieces still uses a couple of elements. Where one
@@ -35,6 +44,8 @@ export class Player {
   private slots: Slot[] = [];
   private bound = new Map<string, Slot>(); // item id → its element
   private pending = new Map<HTMLMediaElement, number>();
+  private fails = new Map<string, { n: number; next: number }>(); // url → failed attempts, earliest retry
+  private urlOf = new Map<string, string | undefined>(); // video item id → the url it needs now
 
   constructor(private state: () => PlayerState) {}
 
@@ -61,6 +72,7 @@ export class Player {
   play() {
     if (this.end <= 0) return;
     unlockAudio();
+    this.retry();
     if (this.o >= this.end - 1e-3) this.o = 0; // at the end: restart
     this.playing = true;
     this.last = performance.now();
@@ -105,6 +117,22 @@ export class Player {
     return best.at + (el.currentTime - (best.offset ?? 0)) / (best.fx?.speed ?? 1);
   }
 
+  /** Try files that failed again. */
+  retry() {
+    for (const [u, f] of this.fails) if (f.n >= TRIES) this.fails.delete(u);
+  }
+
+  /** Why video item `id` has no picture yet (null: it has one, or is about to). */
+  status(id: string): ClipStatus | null {
+    if (!this.urlOf.has(id)) return null;
+    const url = this.urlOf.get(id);
+    if (!url) return 'missing';
+    if ((this.fails.get(url)?.n ?? 0) >= TRIES) return 'error';
+    const slot = this.bound.get(id);
+    if (slot && (slot.held || performance.now() - slot.born < SHOW_LOADING)) return null;
+    return 'loading';
+  }
+
   /** The video element showing item `id` right now, if it has a frame (a held copy while it seeks). */
   frame(id: string): { src: CanvasImageSource; w: number; h: number } | null {
     const slot = this.bound.get(id);
@@ -125,6 +153,7 @@ export class Player {
   // What every item on the timeline needs from its element right now.
   private needs(): Need[] {
     const s = this.state(), o = this.o, out: Need[] = [];
+    this.urlOf.clear();
     const want = (id: string, at: number, len: number) => {
       const into = o - at;
       if (into >= 0 && into < len) return 'active';
@@ -136,6 +165,7 @@ export class Player {
       const w = want(v.id, v.at, v.len);
       if (!w) continue;
       const src = v.fx?.rev ? v.fx.rev.assetId : v.assetId, url = s.videoUrl(src);
+      if (w === 'active') this.urlOf.set(v.id, url);
       if (!url) continue;
       const f = fileAt(v, Math.max(o, v.at)) - (v.fx?.rev ? v.fx.rev.start : 0);
       out.push({ id: v.id, key: 'v:' + src, url, file: f, active: w === 'active', rate: v.fx?.hold ? 1 : rateAt(segOf(v), fileAt(v, o)), vol: 0, frozen: !!v.fx?.hold, video: true });
@@ -161,19 +191,51 @@ export class Player {
     if (el instanceof HTMLVideoElement) ((el.muted = true), (el.playsInline = true));
     el.hidden = true;
     this.host?.append(el);
-    const slot: Slot = { el, key, url, item: null };
+    const slot: Slot = { el, key, url, item: null, born: performance.now(), used: performance.now() };
+    el.addEventListener('error', () => {
+      slot.broken = true;
+      logError(new Error(`media ${el.error?.code ?? '?'}: ${el.error?.message || 'failed to load'}`), 'preview');
+    });
     this.slots.push(slot);
     return slot;
   }
 
   // Lend elements to the items that need them and put each one where the clock says.
+  // Let go of an element and the decoder it holds.
+  private free(slot: Slot) {
+    if (slot.item !== null) (this.bound.delete(slot.item), (slot.item = null));
+    this.pending.delete(slot.el);
+    slot.el.pause();
+    slot.el.removeAttribute('src');
+    slot.el.load();
+    slot.el.remove();
+    this.slots = this.slots.filter((x) => x !== slot);
+  }
+  // Elements that failed, or never showed a frame: replaced, a few times per file, a little later each time.
+  private dropBroken() {
+    const now = performance.now();
+    for (const slot of [...this.slots]) {
+      const stuck = slot.key[0] === 'v' && slot.item !== null && !slot.held && slot.el.readyState < 2 && now - slot.born > STUCK;
+      if (!slot.broken && !stuck) continue;
+      if (stuck) logError(new Error('video never showed a frame'), 'preview');
+      const f = this.fails.get(slot.url) ?? { n: 0, next: 0 };
+      this.fails.set(slot.url, { n: f.n + 1, next: now + 1000 * (f.n + 1) });
+      this.free(slot);
+    }
+  }
+  private canMake(url: string) {
+    const f = this.fails.get(url);
+    return !f || (f.n < TRIES && performance.now() >= f.next);
+  }
+
   private sync(exact = false) {
+    this.dropBroken();
     const needs = this.needs().sort((a, b) => Number(b.active) - Number(a.active)); // playing items choose first
     const wanted = new Set(needs.map((n) => n.id));
     // Free elements whose item no longer needs them (or now needs another file).
     for (const [id, slot] of this.bound) {
       const n = needs.find((x) => x.id === id);
-      if (!n || n.key !== slot.key || n.url !== slot.url) (this.bound.delete(id), (slot.item = null));
+      if (!n || n.key !== slot.key || n.url !== slot.url) (this.bound.delete(id), (slot.item = null), (slot.used = performance.now()));
     }
     for (const n of needs) {
       let slot = this.bound.get(n.id);
@@ -186,26 +248,27 @@ export class Player {
       if (!slot) {
         const free = this.slots.filter((x) => x.item === null && x.key === n.key && x.url === n.url && !(x.item && wanted.has(x.item)));
         free.sort((p, q) => Math.abs(p.el.currentTime - n.file) - Math.abs(q.el.currentTime - n.file));
+        if (!free[0] && !this.canMake(n.url)) continue;
         slot = this.bind(free[0] ?? this.make(n.key, n.url), n.id);
       }
+      if (slot.held || (slot.el.readyState >= 2 && slot.key[0] === 'v')) this.fails.delete(n.url); // it works
       this.place(slot.el, n, exact);
     }
     // Idle elements stop; extra ones per file go.
     const spare = new Map<string, number>();
-    this.slots = this.slots.filter((x) => {
-      if (x.item !== null) return true;
+    for (const x of [...this.slots]) {
+      if (x.item !== null) continue;
       if (!x.el.paused) x.el.pause();
       const k = (spare.get(x.key) ?? 0) + 1;
       spare.set(x.key, k);
-      if (k <= KEEP) return true;
-      x.el.pause();
-      x.el.removeAttribute('src');
-      x.el.remove();
-      return false;
-    });
+      if (k > KEEP[x.key[0] as 'v' | 'a']) this.free(x);
+    }
+    const idleVideo = this.slots.filter((x) => x.item === null && x.key[0] === 'v').sort((p, q) => q.used - p.used);
+    for (const x of idleVideo.slice(KEEP_VIDEO_TOTAL)) this.free(x);
   }
   private bind(slot: Slot, id: string) {
     slot.item = id;
+    slot.used = performance.now();
     this.bound.set(id, slot);
     return slot;
   }
