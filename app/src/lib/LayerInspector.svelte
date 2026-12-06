@@ -71,6 +71,9 @@
       <label class="vol">{t('shapeLine')} <span class="mono small">{Math.round(sh.line * 100)}%</span>
         <input type="range" min="0.01" max="0.3" step="0.01" value={sh.line} oninput={(e) => setSh({ line: +e.currentTarget.value })} onchange={doneEditing} />
       </label>
+      <label class="vol" title={t('shapeDrawTip')}>{t('shapeDraw')} <span class="mono small">{(sh.draw ?? 0) ? (sh.draw ?? 0).toFixed(1) + 's' : t('titleOff')}</span>
+        <input type="range" min="0" max={Math.max(0.1, Math.min(3, o.len))} step="0.1" value={sh.draw ?? 0} oninput={(e) => setSh({ draw: +e.currentTarget.value || undefined })} onchange={doneEditing} />
+      </label>
     {/if}
     {#if sh.type === 'pixel'}
       <label class="vol">{t('shapeBlock')} <span class="mono small">{(sh.block * 100).toFixed(1)}%</span>

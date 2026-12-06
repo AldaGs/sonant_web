@@ -53,10 +53,11 @@ export type Shape = {
   color: string; // ring and box
   line: number; // ring: thickness, fraction of the shape's width
   block: number; // pixel: block size, fraction of frame width
+  draw?: number; // ring: seconds to draw the outline in from start to finish (0 / unset = drawn at once)
   corner?: number; // rectangles: corner radius, fraction of the shorter side (0..0.5)
 };
 export const SHAPE_DEFAULTS: Record<ShapeType, Shape> = {
-  ring: { type: 'ring', round: true, ratio: 1, color: '#ff3b30', line: 0.06, block: 0.02 },
+  ring: { type: 'ring', round: true, ratio: 1, color: '#ff3b30', line: 0.06, block: 0.02, draw: 0.6 },
   box: { type: 'box', round: false, ratio: 0.5, color: '#000000', line: 0.06, block: 0.02, corner: 0.1 },
   pixel: { type: 'pixel', round: false, ratio: 0.6, color: '#000000', line: 0.06, block: 0.025, corner: 0.1 },
 };
@@ -269,7 +270,7 @@ function drawLayer(ctx: CanvasRenderingContext2D, o: Overlay, t: number, src: Ca
   if (o.blend) ctx.globalCompositeOperation = compositeOp(o.blend);
   let placed: Placed | null = null;
   if (o.shape) {
-    placed = drawShape(ctx, o.id, o.shape, tf, W, H);
+    placed = drawShape(ctx, o.id, o.shape, tf, W, H, t - o.at);
   } else if (o.kind === 'text') {
     const s = textStyle(o);
     // drawCaption centres on (x·W, y·H); move the origin to the layer's centre and draw at 0,0.
@@ -295,7 +296,8 @@ function drawLayer(ctx: CanvasRenderingContext2D, o: Overlay, t: number, src: Ca
 // Outline of a shape centred on 0,0 (w×h px).
 function shapePath(c: CanvasRenderingContext2D, s: Shape, w: number, h: number) {
   c.beginPath();
-  if (s.round) c.ellipse(0, 0, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, 0, Math.PI * 2);
+  // Ellipses start at the top and go clockwise, so a drawn-in ring starts where a pen would.
+  if (s.round) c.ellipse(0, 0, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, -Math.PI / 2, Math.PI * 1.5);
   else c.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * Math.max(0, Math.min(0.5, s.corner ?? 0)));
 }
 let pixScratch: { c: OffscreenCanvas | HTMLCanvasElement; x: CanvasRenderingContext2D } | null = null;
@@ -309,7 +311,14 @@ function pixCanvas(w: number, h: number) {
   return pixScratch;
 }
 // Draw a shape layer; ctx is at the frame origin, alpha and blend already set.
-function drawShape(ctx: CanvasRenderingContext2D, id: string, s: Shape, tf: Transform, W: number, H: number): Placed {
+// Length of a shape's outline in px.
+function perimeter(s: Shape, w: number, h: number) {
+  if (s.round) { const a = w / 2, b = h / 2; return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))); }
+  const r = Math.min(w, h) * Math.max(0, Math.min(0.5, s.corner ?? 0));
+  return 2 * (w + h) - (8 - 2 * Math.PI) * r;
+}
+// r: seconds since the layer started (rings draw their outline in over s.draw seconds).
+function drawShape(ctx: CanvasRenderingContext2D, id: string, s: Shape, tf: Transform, W: number, H: number, r = Infinity): Placed {
   const w = Math.max(2, tf.scale * W), h = Math.max(2, w * s.ratio), cx = tf.x * W, cy = tf.y * H, rot = (tf.rotation * Math.PI) / 180;
   if (s.type === 'pixel') {
     // What's already drawn under the shape's bounds, shrunk to one pixel per block and blown back up without smoothing.
@@ -340,7 +349,14 @@ function drawShape(ctx: CanvasRenderingContext2D, id: string, s: Shape, tf: Tran
       shapePath(ctx, s, w - lw, h - lw);
       ctx.lineWidth = lw;
       ctx.strokeStyle = s.color;
-      ctx.stroke();
+      const u = s.draw && s.draw > 0 ? Math.max(0, Math.min(1, r / s.draw)) : 1;
+      if (u < 1) {
+        // Draw-in: a dash as long as the part drawn so far, eased so the pen slows at the end.
+        const len = perimeter(s, w - lw, h - lw), k = 1 - (1 - u) ** 2;
+        ctx.lineCap = 'round';
+        ctx.setLineDash([len * k, len + lw * 2]);
+      }
+      if (u > 0) ctx.stroke();
     } else {
       shapePath(ctx, s, w, h);
       ctx.fillStyle = s.color;
