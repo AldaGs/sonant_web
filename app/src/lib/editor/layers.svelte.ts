@@ -6,7 +6,7 @@ import { rippleTrim, rippleDelete, rollEdit, slip, type Span, type Patch } from 
 import { moveToTrack, removeTrack, setFlag, trackOf, isLockedV, isLockedA, splitOverlay, splitAudio, byTrack, freeTrack, type TrackFlags } from '../tracks';
 import { type ChromaKey } from '../layerfx';
 import { placeLayers, fromProject, type Template } from '../templates';
-import { newText, newTitle, DEFAULT_MOTION, newMedia, tfAt, setKey, keyAt, dropKey, punchKeys, ANIMATED, type Overlay, type Transform, type Motion } from '../overlay';
+import { newText, newTitle, newShape, type ShapeType, DEFAULT_MOTION, newMedia, tfAt, setKey, keyAt, dropKey, punchKeys, ANIMATED, type Overlay, type Transform, type Motion } from '../overlay';
 import * as store from '../store';
 import { t } from '../i18n.svelte';
 import { end } from '../crash';
@@ -48,6 +48,11 @@ export function createLayers(ed: Ed) {
   const addTitle = () => {
     const at = ed.outNow(), end = ed.duration;
     pushOverlay(newTitle(at, t('newTitle'), end > at ? Math.min(4, Math.max(1, end - at)) : 4));
+  };
+  // Shapes: a ring to point something out, a box to cover it, or a pixelated patch to hide it.
+  const addShape = (type: ShapeType) => {
+    const at = ed.outNow(), end = ed.duration;
+    pushOverlay(newShape(at, type, end > at ? Math.min(3, Math.max(1, end - at)) : 3));
   };
   const setMotion = (o: Overlay, m: Partial<Motion> | null) =>
     setOverlay(o.id, { motion: m ? { ...(o.motion ?? DEFAULT_MOTION), ...m } : undefined });
@@ -239,5 +244,5 @@ export function createLayers(ed: Ed) {
     ed.tracks = { ...ed.tracks, [kind]: r.flags };
     return true;
   }
-  return { addOverlay, addText, addTitle, setMotion, applyTemplate, saveTemplate, deleteTemplate, setOverlay, setTf, layerT, toggleKey, jumpKey, punchIn, clearKeys, doneEditing, closeLayer, removeOverlay, restack, retrack, dropAsset, splitAll, detachSound, unlinkSound, toolEdit, toolDone, razor, rippleDeleteSel, setTrack, addTrack, dropTrack, splitItems };
+  return { addOverlay, addText, addTitle, addShape, setMotion, applyTemplate, saveTemplate, deleteTemplate, setOverlay, setTf, layerT, toggleKey, jumpKey, punchIn, clearKeys, doneEditing, closeLayer, removeOverlay, restack, retrack, dropAsset, splitAll, detachSound, unlinkSound, toolEdit, toolDone, razor, rippleDeleteSel, setTrack, addTrack, dropTrack, splitItems };
 }

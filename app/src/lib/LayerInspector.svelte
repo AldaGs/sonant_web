@@ -32,7 +32,7 @@
 <!-- Layer inspector: live edits are one undo step each (snapshot on first input, closed on change). -->
 <section class="layer" class:vlayer={o.kind !== 'text'} aria-label={t('layer')} onchange={doneEditing} onpointerup={doneEditing}>
   <div class="lhead">
-    <h3>{o.motion ? t('addTitle') : o.kind === 'text' ? t('textLayer') : o.kind === 'image' ? t('imageLayer') : t('videoLayer')}</h3>
+    <h3>{o.shape ? t('shape.' + o.shape.type) : o.motion ? t('addTitle') : o.kind === 'text' ? t('textLayer') : o.kind === 'image' ? t('imageLayer') : t('videoLayer')}</h3>
     <button class="sm icon" onclick={closeLayer} aria-label={t('ex.close')}><Icon name="close" /></button>
   </div>
   {#if o.kind !== 'text'}
@@ -50,6 +50,41 @@
     <label class="vol">{t('barH')} <span class="mono small">{(b.h * 100).toFixed(1)}%</span>
       <input type="range" min="0.003" max="0.03" step="0.001" value={b.h} oninput={(e) => setOverlay(o.id, { bar: { ...b, h: +e.currentTarget.value } })} onchange={doneEditing} />
     </label>
+  {:else if o.shape}
+    {@const sh = o.shape}
+    {@const setSh = (p: Partial<typeof sh>) => setOverlay(o.id, { shape: { ...sh, ...p } })}
+    <div class="lrow">
+      <label class="vol">{t('shapeForm')}
+        <select value={sh.round ? 'round' : 'rect'} onchange={(e) => (setSh({ round: e.currentTarget.value === 'round' }), doneEditing())}>
+          <option value="round">{t('shapeRound')}</option>
+          <option value="rect">{t('shapeRect')}</option>
+        </select>
+      </label>
+      {#if sh.type !== 'pixel'}
+        <label class="vol">{t('color')}<input type="color" value={sh.color} oninput={(e) => setSh({ color: e.currentTarget.value })} onchange={doneEditing} /></label>
+      {/if}
+    </div>
+    <label class="vol">{t('shapeRatio')} <span class="mono small">{Math.round(sh.ratio * 100)}%</span>
+      <input type="range" min="0.1" max="3" step="0.01" value={sh.ratio} oninput={(e) => setSh({ ratio: +e.currentTarget.value })} onchange={doneEditing} />
+    </label>
+    {#if sh.type === 'ring'}
+      <label class="vol">{t('shapeLine')} <span class="mono small">{Math.round(sh.line * 100)}%</span>
+        <input type="range" min="0.01" max="0.3" step="0.01" value={sh.line} oninput={(e) => setSh({ line: +e.currentTarget.value })} onchange={doneEditing} />
+      </label>
+      <label class="vol" title={t('shapeDrawTip')}>{t('shapeDraw')} <span class="mono small">{(sh.draw ?? 0) ? (sh.draw ?? 0).toFixed(1) + 's' : t('titleOff')}</span>
+        <input type="range" min="0" max={Math.max(0.1, Math.min(3, o.len))} step="0.1" value={sh.draw ?? 0} oninput={(e) => setSh({ draw: +e.currentTarget.value || undefined })} onchange={doneEditing} />
+      </label>
+    {/if}
+    {#if sh.type === 'pixel'}
+      <label class="vol">{t('shapeBlock')} <span class="mono small">{(sh.block * 100).toFixed(1)}%</span>
+        <input type="range" min="0.005" max="0.08" step="0.001" value={sh.block} oninput={(e) => setSh({ block: +e.currentTarget.value })} onchange={doneEditing} />
+      </label>
+    {/if}
+    {#if !sh.round}
+      <label class="vol">{t('shapeCorner')} <span class="mono small">{Math.round((sh.corner ?? 0) * 200)}%</span>
+        <input type="range" min="0" max="0.5" step="0.01" value={sh.corner ?? 0} oninput={(e) => setSh({ corner: +e.currentTarget.value })} onchange={doneEditing} />
+      </label>
+    {/if}
   {:else if o.kind === 'text'}
     <label class="vol">{t('text')}
       <textarea rows="2" value={o.text} oninput={(e) => setOverlay(o.id, { text: e.currentTarget.value })}></textarea>
@@ -64,7 +99,7 @@
       </label>
     </div>
   {/if}
-  {#if o.kind === 'text' && !o.bar}
+  {#if o.kind === 'text' && !o.bar && !o.shape}
     {@const m = o.motion}
     <div class="lrow">
       <label class="vol">{t('titleAnim')}
@@ -109,7 +144,7 @@
   </div>
   {#if o.kf?.length}<p class="muted small keyhint">{t('keyHint', { n: o.kf.length })}</p>{/if}
   <label class="vol">{t('scale')} <span class="mono small">{Math.round(cur.scale * 100)}%</span>
-    <input type="range" min="0.05" max={o.kind === 'text' ? 4 : 1.5} step="0.01" value={cur.scale} oninput={(e) => setTf(o.id, { scale: +e.currentTarget.value })} />
+    <input type="range" min="0.05" max={o.kind === 'text' && !o.shape ? 4 : 1.5} step="0.01" value={cur.scale} oninput={(e) => setTf(o.id, { scale: +e.currentTarget.value })} />
   </label>
   <label class="vol">{t('rotation')} <span class="mono small">{Math.round(cur.rotation)}°</span>
     <input type="range" min="-180" max="180" step="1" value={cur.rotation} oninput={(e) => setTf(o.id, { rotation: +e.currentTarget.value })} />
