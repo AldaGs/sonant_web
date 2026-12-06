@@ -578,7 +578,7 @@
   const { selectCap, clearCapFields, updateCapStyle, applyAllCapStyle, resetCapStyle, commit, undo, redo, announce, setCaps, cutRanges, keepRanges, cutOutRange, closeGaps, setFx, fxDone, freezeHere, addAudio, addToTimeline, removeAsset, update, download, addLocalFonts, addUploadedFont, addLine, deleteSelected, removeAudioItem, setAudio, dropOnTimeline } = createEdit(ed);
   const { previewUrl, buildProxy, dropProxy, register, openHistory, restoreVersion, ago, saveToFile, importMedia, addVoiceover } = createMedia(ed);
   const { aimZooms, stabilize, reverseStrip, renderItem, setVoiceFx, detectSpeakers, findClips, setHlLen, makeAllShorts, previewClip, makeShort, run, cutAudioSilences, autoReframe, autoReframeAll, colorToAll, translateAll, detectBeatsFor, cutOnBeats } = createJobs(ed);
-  const { addOverlay, addText, addTitle, setMotion, applyTemplate, saveTemplate, deleteTemplate, setOverlay, setTf, layerT, toggleKey, jumpKey, punchIn, clearKeys, doneEditing, closeLayer, removeOverlay, restack, retrack, dropAsset, splitAll, detachSound, unlinkSound, toolEdit, toolDone, razor, rippleDeleteSel, setTrack, addTrack, dropTrack, splitItems } = createLayers(ed);
+  const { addOverlay, addText, addTitle, addShape, setMotion, applyTemplate, saveTemplate, deleteTemplate, setOverlay, setTf, layerT, toggleKey, jumpKey, punchIn, clearKeys, doneEditing, closeLayer, removeOverlay, restack, retrack, dropAsset, splitAll, detachSound, unlinkSound, toolEdit, toolDone, razor, rippleDeleteSel, setTrack, addTrack, dropTrack, splitItems } = createLayers(ed);
   // ---- Importing by drag and drop ----
   const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
   // Import into the Media panel only; nothing is put on the timeline until it's dragged there.
@@ -809,6 +809,9 @@
       <div class="row">
         <button class="sm" onclick={addText} title={t('addTextTip')}><Icon name="title" /> {t('addText')}</button>
         <button class="sm" onclick={addTitle} title={t('addTitleTip')}><Icon name="animation" /> {t('addTitle')}</button>
+        <button class="sm icon" onclick={() => addShape('ring')} title={t('addRingTip')} aria-label={t('shape.ring')}><Icon name="radio_button_unchecked" /></button>
+        <button class="sm icon" onclick={() => addShape('box')} title={t('addBoxTip')} aria-label={t('shape.box')}><Icon name="rectangle" /></button>
+        <button class="sm icon" onclick={() => addShape('pixel')} title={t('addPixelTip')} aria-label={t('shape.pixel')}><Icon name="grid_on" /></button>
         <button class="sm icon" onclick={() => freezeHere(1)} disabled={!overlays.some((o) => o.kind === 'video')} title={t('freezeTip')} aria-label={t('freeze')}><Icon name="ac_unit" /></button>
         <button class="sm icon" onclick={(e) => (e.shiftKey ? cutAll() : cutHere())} disabled={!hasMedia}
           title={t('splitTip') + ' · Shift: ' + t('splitAllTip')} aria-label={t('splitAt')}><span class="up"><Icon name="content_cut" /></span></button>

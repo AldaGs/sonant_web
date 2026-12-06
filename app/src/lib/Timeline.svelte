@@ -245,8 +245,8 @@
   const isLocked = (k: 'v' | 'a', x: { track?: number }) => !!tracks[k][trackOf(x)]?.locked;
   const usedV = $derived(new Set(overlays.map(trackOf)));
   const usedA = $derived(new Set(audios.map(trackOf)));
-  const ovLabel = (o: Overlay) => (o.bar ? t('tpl.b-progress') : o.kind === 'text' ? o.text ?? '' : names.get(o.assetId ?? '') ?? '');
-  const ovIcon = (o: Overlay) => (o.kind === 'text' ? 'title' : o.kind === 'image' ? 'image' : o.fill ? 'movie' : 'picture_in_picture_alt') as IconName;
+  const ovLabel = (o: Overlay) => (o.bar ? t('tpl.b-progress') : o.shape ? t('shape.' + o.shape.type) : o.kind === 'text' ? o.text ?? '' : names.get(o.assetId ?? '') ?? '');
+  const ovIcon = (o: Overlay) => (o.shape ? ({ ring: 'radio_button_unchecked', box: 'rectangle', pixel: 'grid_on' } as const)[o.shape.type] : o.kind === 'text' ? 'title' : o.kind === 'image' ? 'image' : o.fill ? 'movie' : 'picture_in_picture_alt') as IconName;
   // Effects worth a glance on the item itself: freeze, speed, punch-in.
   const fxTag = (o: Overlay) => {
     const fx = o.fx;

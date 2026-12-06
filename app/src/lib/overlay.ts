@@ -33,6 +33,7 @@ export type Overlay = {
   mask?: Mask; // media only: shape mask
   maskKf?: MaskKey[]; // mask animation: size / angle / position / feather keyed over the layer's time (sorted by t)
   bar?: ProgressBar; // text layer drawn as a progress bar instead of text
+  shape?: Shape; // text layer drawn as a shape (highlight ring, cover box, pixelate) instead of text
   trIn?: import('./layertrans.ts').LayerTrans; // transition in (fade, zoom, slide, wipe) over its first d seconds
   trOut?: import('./layertrans.ts').LayerTrans; // and out over its last d seconds
   link?: string; // video: shared with its sound's audio item (see links.ts)
@@ -42,6 +43,23 @@ export type Overlay = {
 };
 // A bar that fills across the frame over the layer's time. h: thickness, fraction of frame height.
 export type ProgressBar = { color: string; track: string; h: number; top?: boolean };
+// A shape layer. Its width is tf.scale × frame width, its height that × ratio (in px).
+// ring: an outline to point something out; box: a solid fill to cover something; pixel: pixelates what's under it.
+export type ShapeType = 'ring' | 'box' | 'pixel';
+export type Shape = {
+  type: ShapeType;
+  round: boolean; // ellipse instead of rectangle
+  ratio: number; // height / width
+  color: string; // ring and box
+  line: number; // ring: thickness, fraction of the shape's width
+  block: number; // pixel: block size, fraction of frame width
+  corner?: number; // rectangles: corner radius, fraction of the shorter side (0..0.5)
+};
+export const SHAPE_DEFAULTS: Record<ShapeType, Shape> = {
+  ring: { type: 'ring', round: true, ratio: 1, color: '#ff3b30', line: 0.06, block: 0.02 },
+  box: { type: 'box', round: false, ratio: 0.5, color: '#000000', line: 0.06, block: 0.02, corner: 0.1 },
+  pixel: { type: 'pixel', round: false, ratio: 0.6, color: '#000000', line: 0.06, block: 0.025, corner: 0.1 },
+};
 // Animated title. The layer animates in over `in` seconds and out over the last `out` seconds.
 // With path 's' it travels left to right along a horizontal S curve centred on its transform's x/y.
 export type Motion = {
@@ -250,7 +268,9 @@ function drawLayer(ctx: CanvasRenderingContext2D, o: Overlay, t: number, src: Ca
   ctx.globalAlpha *= Math.max(0, Math.min(1, tf.opacity));
   if (o.blend) ctx.globalCompositeOperation = compositeOp(o.blend);
   let placed: Placed | null = null;
-  if (o.kind === 'text') {
+  if (o.shape) {
+    placed = drawShape(ctx, o.id, o.shape, tf, W, H);
+  } else if (o.kind === 'text') {
     const s = textStyle(o);
     // drawCaption centres on (x·W, y·H); move the origin to the layer's centre and draw at 0,0.
     ctx.translate(tf.x * W, tf.y * H);
@@ -270,6 +290,64 @@ function drawLayer(ctx: CanvasRenderingContext2D, o: Overlay, t: number, src: Ca
   }
   ctx.restore();
   return placed;
+}
+
+// Outline of a shape centred on 0,0 (w×h px).
+function shapePath(c: CanvasRenderingContext2D, s: Shape, w: number, h: number) {
+  c.beginPath();
+  if (s.round) c.ellipse(0, 0, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, 0, Math.PI * 2);
+  else c.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * Math.max(0, Math.min(0.5, s.corner ?? 0)));
+}
+let pixScratch: { c: OffscreenCanvas | HTMLCanvasElement; x: CanvasRenderingContext2D } | null = null;
+function pixCanvas(w: number, h: number) {
+  if (!pixScratch) {
+    const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+    pixScratch = { c, x: c.getContext('2d') as CanvasRenderingContext2D };
+  }
+  if (pixScratch.c.width < w) pixScratch.c.width = w;
+  if (pixScratch.c.height < h) pixScratch.c.height = h;
+  return pixScratch;
+}
+// Draw a shape layer; ctx is at the frame origin, alpha and blend already set.
+function drawShape(ctx: CanvasRenderingContext2D, id: string, s: Shape, tf: Transform, W: number, H: number): Placed {
+  const w = Math.max(2, tf.scale * W), h = Math.max(2, w * s.ratio), cx = tf.x * W, cy = tf.y * H, rot = (tf.rotation * Math.PI) / 180;
+  if (s.type === 'pixel') {
+    // What's already drawn under the shape's bounds, shrunk to one pixel per block and blown back up without smoothing.
+    const ext = Math.hypot(w, h) / 2, x0 = Math.max(0, Math.floor(cx - ext)), y0 = Math.max(0, Math.floor(cy - ext));
+    const x1 = Math.min(W, Math.ceil(cx + ext)), y1 = Math.min(H, Math.ceil(cy + ext));
+    if (x1 > x0 && y1 > y0) {
+      const b = Math.max(2, s.block * W), sw = Math.max(1, Math.round((x1 - x0) / b)), sh = Math.max(1, Math.round((y1 - y0) / b));
+      const p = pixCanvas(sw, sh);
+      p.x.imageSmoothingEnabled = true;
+      p.x.clearRect(0, 0, sw, sh);
+      p.x.drawImage(ctx.canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, sw, sh);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      shapePath(ctx, s, w, h);
+      ctx.rotate(-rot);
+      ctx.translate(-cx, -cy);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(p.c, 0, 0, sw, sh, x0, y0, x1 - x0, y1 - y0);
+      ctx.restore();
+    }
+  } else {
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    if (s.type === 'ring') {
+      const lw = Math.max(1, s.line * Math.min(w, h));
+      shapePath(ctx, s, w - lw, h - lw);
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = s.color;
+      ctx.stroke();
+    } else {
+      shapePath(ctx, s, w, h);
+      ctx.fillStyle = s.color;
+      ctx.fill();
+    }
+  }
+  return { id, cx, cy, w, h, rot: tf.rotation };
 }
 
 // Progress bar: the track across the whole frame, the fill growing with the layer's time.
@@ -311,6 +389,9 @@ export const newMedia = (kind: 'video' | 'image', assetId: string, at: number, l
 /** Width (fraction of the frame) at which media of size w×h fits inside a W×H frame, the way V1 shows it. */
 export const fitMedia = (w: number | undefined, h: number | undefined, W: number, H: number) =>
   w && h ? Math.min(1, (w / h) / (W / H)) : 1;
+export const newShape = (at: number, type: ShapeType, len = 3): Overlay =>
+  ({ id: crypto.randomUUID(), kind: 'text', at, len, text: '', shape: { ...SHAPE_DEFAULTS[type] },
+    tf: { ...DEFAULT_TF, scale: type === 'ring' ? 0.2 : 0.3 } });
 export const newTitle = (at: number, text: string, len = 4): Overlay =>
   ({ ...newText(at, text), len, motion: { ...DEFAULT_MOTION }, tf: { ...DEFAULT_TF, y: 0.25, scale: 1.2 } });
 

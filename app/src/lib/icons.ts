@@ -1,6 +1,9 @@
 // Icons: Material Symbols (rounded, weight 400), plus Lucide where Material has none (magnet).
 // Only the icons listed here end up in the bundle; each is an inline SVG string.
 
+import radio_button_unchecked from '@material-symbols/svg-400/rounded/radio_button_unchecked.svg?raw';
+import rectangle from '@material-symbols/svg-400/rounded/rectangle.svg?raw';
+import grid_on from '@material-symbols/svg-400/rounded/grid_on.svg?raw';
 import close from '@material-symbols/svg-400/rounded/close.svg?raw';
 import chevron_left from '@material-symbols/svg-400/rounded/chevron_left.svg?raw';
 import chevron_right from '@material-symbols/svg-400/rounded/chevron_right.svg?raw';
@@ -188,5 +191,6 @@ export const ICONS = {
   save: m(save),
   upload: m(upload),
   magnet: l(magnet),
+  radio_button_unchecked, rectangle, grid_on,
 };
 export type IconName = keyof typeof ICONS;
